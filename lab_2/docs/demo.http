@@ -1,0 +1,60 @@
+@base = http://localhost:8000/api
+@email = student42@example.org
+@password = MyStudyPass42
+
+### Регистрация (выберите уникальный email)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{"name":"Анна","email":"{{email}}","password":"{{password}}"}
+
+###
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+###
+@token = {{login.response.body.$.access_token}}
+GET {{base}}/users/me
+Authorization: Bearer {{token}}
+
+###
+# @name project
+POST {{base}}/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title":"Защита лабораторной"}
+
+###
+# @name task
+POST {{base}}/tasks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"project_id":"{{project.response.body.$.id}}","title":"Показать TaskFlow","priority":"HIGH"}
+
+###
+# @name notices
+GET {{base}}/notifications
+Authorization: Bearer {{token}}
+
+###
+POST {{base}}/comments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"task_id":"{{task.response.body.$.id}}","text":"Демонстрация готова"}
+
+###
+PATCH {{base}}/tasks/{{task.response.body.$.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"DONE"}
+
+###
+PATCH {{base}}/notifications/{{notices.response.body.$.[0].id}}/read
+Authorization: Bearer {{token}}

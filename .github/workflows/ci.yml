@@ -1,0 +1,61 @@
+name: TaskFlow CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lab_2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest
+      - name: Unit tests
+        run: python -m pytest -q tests/test_unit.py
+      - name: Validate both Compose configurations
+        run: |
+          docker compose config -q
+          IMAGE_PREFIX=ghcr.io/example/taskflow IMAGE_TAG="$GITHUB_SHA" \
+            docker compose -f docker-compose.yml -f docker-compose.deploy.yml config -q
+      - name: Build and start TaskFlow
+        run: docker compose up --build -d --wait --wait-timeout 180
+      - name: Check health and readiness
+        run: bash check-health.sh
+      - name: Integration and end-to-end tests
+        run: python -m pytest -q tests/test_flow.py
+      - name: Save tested images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save -o "$RUNNER_TEMP/taskflow.tar" taskflow-{auth,user,project,task,comment,notification,gateway}:latest
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: taskflow-${{ github.sha }}
+          path: ${{ runner.temp }}/taskflow.tar
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
+      - name: Container status on failure
+        if: failure()
+        run: docker compose ps -a
+      - name: Clean up isolated CI containers
+        if: always()
+        run: docker compose down -v
+
+  delivery:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/cd.yml
