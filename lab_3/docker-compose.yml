@@ -1,0 +1,125 @@
+name: taskflow-lab3
+x-app: &app
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request,os; urllib.request.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/ready',timeout=8)"]
+    interval: 10s
+    timeout: 10s
+    retries: 10
+    start_period: 15s
+x-config: &config
+  AUTH_URL: "http://auth:8001"
+  USER_URL: "http://user:8002"
+  PROJECT_URL: "http://project:8003"
+  TASK_URL: "http://task:8004"
+  COMMENT_URL: "http://comment:8005"
+  NOTIFICATION_URL: "http://notification:8006"
+  LOG_LEVEL: "INFO"
+  HTTP_TIMEOUT: "5"
+  JWT_MINUTES: "60"
+  JWT_ALGORITHM: "HS256"
+  RABBIT_HOST: "rabbitmq"
+  RABBIT_PORT: "5672"
+  RABBITMQ_DEFAULT_USER: "taskflow"
+  DB_PATH: "/data/store.db"
+  JWT_SECRET: ${JWT_SECRET:?Run python init.py}
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: taskflow
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Run python init.py}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+  gateway:
+    <<: *app
+    image: taskflow-lab3-gateway:v1
+    build:
+      context: ../lab_2
+      dockerfile: ../lab_3/docker/gateway.Dockerfile
+    environment:
+      <<: *config
+      PORT: "8000"
+    ports: ["127.0.0.1:${LAB3_PORT:-8080}:8000"]
+  auth:
+    <<: *app
+    image: taskflow-lab3-auth:v1
+    build:
+      context: ../lab_2
+      dockerfile: ../lab_3/docker/auth.Dockerfile
+    environment:
+      <<: *config
+      PORT: "8001"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run python init.py}
+    volumes: [auth-data:/data]
+  user:
+    <<: *app
+    image: taskflow-lab3-user:v1
+    build:
+      context: ../lab_2
+      dockerfile: ../lab_3/docker/user.Dockerfile
+    environment:
+      <<: *config
+      PORT: "8002"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run python init.py}
+    volumes: [user-data:/data]
+  project:
+    <<: *app
+    image: taskflow-lab3-project:v1
+    build:
+      context: ../lab_2
+      dockerfile: ../lab_3/docker/project.Dockerfile
+    environment:
+      <<: *config
+      PORT: "8003"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run python init.py}
+    volumes: [project-data:/data]
+  task:
+    <<: *app
+    image: taskflow-lab3-task:v1
+    build:
+      context: ../lab_2
+      dockerfile: ../lab_3/docker/task.Dockerfile
+    environment:
+      <<: *config
+      PORT: "8004"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run python init.py}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Run python init.py}
+    depends_on: [rabbitmq]
+    volumes: [task-data:/data]
+  comment:
+    <<: *app
+    image: taskflow-lab3-comment:v1
+    build:
+      context: ../lab_2
+      dockerfile: ../lab_3/docker/comment.Dockerfile
+    environment:
+      <<: *config
+      PORT: "8005"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Run python init.py}
+    volumes: [comment-data:/data]
+  notification:
+    <<: *app
+    image: taskflow-lab3-notification:v1
+    build:
+      context: ../lab_2
+      dockerfile: ../lab_3/docker/notification.Dockerfile
+    environment:
+      <<: *config
+      PORT: "8006"
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Run python init.py}
+    depends_on: [rabbitmq]
+    volumes: [notification-data:/data]
+volumes:
+  auth-data: {}
+  user-data: {}
+  project-data: {}
+  task-data: {}
+  comment-data: {}
+  notification-data: {}
+  rabbitmq-data: {}

@@ -133,6 +133,17 @@ def test_duplicate_delivery(client):
     client.headers.update(account(client))
     user = client.get("auth/verify").json()["id"]
     cfg = Settings(service="test", port=9000, jwt_secret="t" * 32)
+    if not cfg.rabbitmq_default_pass:
+        import subprocess
+        from pathlib import Path
+
+        # Use the same local broker settings as Compose without duplicating its password.
+        config = subprocess.check_output(
+            ["docker", "compose", "config", "--format", "json"],
+            cwd=Path(__file__).resolve().parents[1],
+        )
+        broker = json.loads(config)["services"]["rabbitmq"]["environment"]
+        cfg.rabbitmq_default_pass = broker["RABBITMQ_DEFAULT_PASS"]
     connection = connect(cfg)
     try:
         channel = connection.channel()

@@ -156,7 +156,7 @@ def application(cfg, engine=None, broker=False, dependencies=(), **options):
                 from .events import connect
 
                 connect(cfg).close()
-            for url in dependencies:
+            for url in dependencies if cfg.check_http_dependencies else ():
                 call(cfg, url + ("/ready" if engine is None else "/health"))
         except Exception as exc:
             log(type(exc).__name__, "ERROR")
