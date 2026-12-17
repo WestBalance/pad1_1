@@ -39,16 +39,31 @@ jobs:
           fi
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          push_image() {
+            local image_ref="$1" attempt
+            for attempt in {1..5}; do
+              if docker push "$image_ref"; then
+                return 0
+              fi
+              if (( attempt < 5 )); then
+                echo "::warning::Push failed for $image_ref ($attempt/5). Retrying in 10s."
+                sleep 10
+              fi
+            done
+            echo "::error::Failed to publish $image_ref after 5 attempts."
+            return 1
+          }
+
           services=(auth user project task comment notification gateway)
           for service in "${services[@]}"; do
             image="$prefix-$service"
             docker tag "taskflow-$service:latest" "$image:$GITHUB_SHA"
-            docker push "$image:$GITHUB_SHA"
+            push_image "$image:$GITHUB_SHA"
           done
           for service in "${services[@]}"; do
             image="$prefix-$service"
             docker tag "$image:$GITHUB_SHA" "$image:latest"
-            docker push "$image:latest"
+            push_image "$image:latest"
           done
 
   deploy:
