@@ -1,0 +1,22 @@
+services:
+  auth:
+    build: !reset null
+    image: "${IMAGE_PREFIX:?Missing IMAGE_PREFIX}-auth:${IMAGE_TAG:?Missing IMAGE_TAG}"
+  user:
+    build: !reset null
+    image: "${IMAGE_PREFIX:?Missing IMAGE_PREFIX}-user:${IMAGE_TAG:?Missing IMAGE_TAG}"
+  project:
+    build: !reset null
+    image: "${IMAGE_PREFIX:?Missing IMAGE_PREFIX}-project:${IMAGE_TAG:?Missing IMAGE_TAG}"
+  task:
+    build: !reset null
+    image: "${IMAGE_PREFIX:?Missing IMAGE_PREFIX}-task:${IMAGE_TAG:?Missing IMAGE_TAG}"
+  comment:
+    build: !reset null
+    image: "${IMAGE_PREFIX:?Missing IMAGE_PREFIX}-comment:${IMAGE_TAG:?Missing IMAGE_TAG}"
+  notification:
+    build: !reset null
+    image: "${IMAGE_PREFIX:?Missing IMAGE_PREFIX}-notification:${IMAGE_TAG:?Missing IMAGE_TAG}"
+  gateway:
+    build: !reset null
+    image: "${IMAGE_PREFIX:?Missing IMAGE_PREFIX}-gateway:${IMAGE_TAG:?Missing IMAGE_TAG}"

@@ -1,0 +1,92 @@
+name: TaskFlow CD
+
+on:
+  workflow_call:
+
+concurrency:
+  group: taskflow-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      prefix: ${{ steps.registry.outputs.prefix }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: taskflow-${{ github.sha }}
+      - name: Load tested images
+        run: docker load -i taskflow.tar
+      - name: Publish commit and latest tags
+        id: registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          head_sha=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github.sha" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main")
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded revision $GITHUB_SHA"
+            exit 0
+          fi
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          services=(auth user project task comment notification gateway)
+          for service in "${services[@]}"; do
+            image="$prefix-$service"
+            docker tag "taskflow-$service:latest" "$image:$GITHUB_SHA"
+            docker push "$image:$GITHUB_SHA"
+          done
+          for service in "${services[@]}"; do
+            image="$prefix-$service"
+            docker tag "$image:$GITHUB_SHA" "$image:latest"
+            docker push "$image:latest"
+          done
+
+  deploy:
+    needs: publish
+    if: needs.publish.outputs.prefix != ''
+    runs-on: [self-hosted, linux, x64, taskflow]
+    environment: production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy tested revision and verify services
+        working-directory: lab_2
+        shell: bash
+        env:
+          IMAGE_PREFIX: ${{ needs.publish.outputs.prefix }}
+          IMAGE_TAG: ${{ github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          INTERNAL_SECRET: ${{ secrets.INTERNAL_SECRET }}
+          RABBITMQ_DEFAULT_USER: ${{ secrets.RABBITMQ_DEFAULT_USER }}
+          RABBITMQ_DEFAULT_PASS: ${{ secrets.RABBITMQ_DEFAULT_PASS }}
+        run: |
+          set -euo pipefail
+          : "${JWT_SECRET:?Missing JWT_SECRET}" "${INTERNAL_SECRET:?Missing INTERNAL_SECRET}"
+          : "${RABBITMQ_DEFAULT_USER:?Missing RabbitMQ user}" "${RABBITMQ_DEFAULT_PASS:?Missing RabbitMQ password}"
+          [[ ${#JWT_SECRET} -ge 32 && ${#INTERNAL_SECRET} -ge 32 && "$JWT_SECRET" != "$INTERNAL_SECRET" ]]
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/taskflow.XXXXXXXX")
+          export DOCKER_CONFIG
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          compose=(docker compose -f docker-compose.yml -f docker-compose.deploy.yml)
+          "${compose[@]}" config -q
+          "${compose[@]}" pull
+          "${compose[@]}" up -d --no-build --wait --wait-timeout 180
+          bash check-health.sh

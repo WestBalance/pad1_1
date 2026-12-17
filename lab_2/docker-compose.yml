@@ -1,0 +1,165 @@
+name: taskflow
+x-base: &base
+  restart: unless-stopped
+  networks: [flow]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import os,urllib.request; urllib.request.urlopen('http://localhost:'+os.environ['PORT']+'/ready', timeout=8)"]
+    interval: 10s
+    timeout: 10s
+    retries: 5
+    start_period: 15s
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    networks: [flow]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-taskflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-taskflow}
+    ports: ["127.0.0.1:15672:15672", "127.0.0.1:5672:5672"]
+    volumes: [broker:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 8s
+      retries: 8
+  gateway:
+    <<: *base
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      PORT: 8000
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-key-123456}
+      JWT_MINUTES: ${JWT_MINUTES:-60}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      AUTH_URL: http://auth:8001
+      USER_URL: http://user:8002
+      PROJECT_URL: http://project:8003
+      TASK_URL: http://task:8004
+      COMMENT_URL: http://comment:8005
+      NOTIFICATION_URL: http://notification:8006
+    depends_on: [auth, user, project, task, comment, notification]
+  auth:
+    <<: *base
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    ports: ["127.0.0.1:${AUTH_HOST_PORT:-8001}:8001"]
+    environment:
+      PORT: 8001
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-key-123456}
+      JWT_MINUTES: ${JWT_MINUTES:-60}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_PATH: /data/store.db
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-demo-change-internal-key}
+      USER_URL: http://user:8002
+    depends_on: [user]
+    volumes: [auth_data:/data]
+  user:
+    <<: *base
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    ports: ["127.0.0.1:8002:8002"]
+    environment:
+      PORT: 8002
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-key-123456}
+      JWT_MINUTES: ${JWT_MINUTES:-60}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_PATH: /data/store.db
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-demo-change-internal-key}
+    volumes: [user_data:/data]
+  project:
+    <<: *base
+    build:
+      context: .
+      dockerfile: services/project-service/Dockerfile
+    ports: ["127.0.0.1:8003:8003"]
+    environment:
+      PORT: 8003
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-key-123456}
+      JWT_MINUTES: ${JWT_MINUTES:-60}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_PATH: /data/store.db
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-demo-change-internal-key}
+      TASK_URL: http://task:8004
+    volumes: [project_data:/data]
+  task:
+    <<: *base
+    build:
+      context: .
+      dockerfile: services/task-service/Dockerfile
+    ports: ["127.0.0.1:8004:8004"]
+    environment:
+      PORT: 8004
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-key-123456}
+      JWT_MINUTES: ${JWT_MINUTES:-60}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_PATH: /data/store.db
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-demo-change-internal-key}
+      PROJECT_URL: http://project:8003
+      COMMENT_URL: http://comment:8005
+      RABBIT_HOST: rabbitmq
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-taskflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-taskflow}
+    depends_on: [rabbitmq]
+    volumes: [task_data:/data]
+  comment:
+    <<: *base
+    build:
+      context: .
+      dockerfile: services/comment-service/Dockerfile
+    ports: ["127.0.0.1:8005:8005"]
+    environment:
+      PORT: 8005
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-key-123456}
+      JWT_MINUTES: ${JWT_MINUTES:-60}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_PATH: /data/store.db
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-demo-change-internal-key}
+      TASK_URL: http://task:8004
+    volumes: [comment_data:/data]
+  notification:
+    <<: *base
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    ports: ["127.0.0.1:8006:8006"]
+    environment:
+      PORT: 8006
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-change-this-key-123456}
+      JWT_MINUTES: ${JWT_MINUTES:-60}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_PATH: /data/store.db
+      RABBIT_HOST: rabbitmq
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-taskflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-taskflow}
+    depends_on: [rabbitmq]
+    volumes: [notification_data:/data]
+networks:
+  flow: {}
+volumes:
+  broker:
+  auth_data:
+  user_data:
+  project_data:
+  task_data:
+  comment_data:
+  notification_data:

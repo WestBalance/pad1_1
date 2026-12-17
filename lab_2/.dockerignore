@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!wheels/
+!common/
+!gateway/
+!services/
+**/__pycache__
+**/*.db*
+**/.env
