@@ -86,15 +86,17 @@ jobs:
           IMAGE_PREFIX: ${{ needs.publish.outputs.prefix }}
           IMAGE_TAG: ${{ github.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          INTERNAL_SECRET: ${{ secrets.INTERNAL_SECRET }}
-          RABBITMQ_DEFAULT_USER: ${{ secrets.RABBITMQ_DEFAULT_USER }}
-          RABBITMQ_DEFAULT_PASS: ${{ secrets.RABBITMQ_DEFAULT_PASS }}
         run: |
           set -euo pipefail
-          : "${JWT_SECRET:?Missing JWT_SECRET}" "${INTERNAL_SECRET:?Missing INTERNAL_SECRET}"
-          : "${RABBITMQ_DEFAULT_USER:?Missing RabbitMQ user}" "${RABBITMQ_DEFAULT_PASS:?Missing RabbitMQ password}"
-          [[ ${#JWT_SECRET} -ge 32 && ${#INTERNAL_SECRET} -ge 32 && "$JWT_SECRET" != "$INTERNAL_SECRET" ]]
+          JWT_SECRET=$(openssl rand -hex 32)
+          INTERNAL_SECRET=$(openssl rand -hex 32)
+          RABBITMQ_DEFAULT_PASS=$(openssl rand -hex 32)
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$INTERNAL_SECRET"
+          echo "::add-mask::$RABBITMQ_DEFAULT_PASS"
+          export JWT_SECRET INTERNAL_SECRET RABBITMQ_DEFAULT_PASS
+          export RABBITMQ_DEFAULT_USER=taskflow
+
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/taskflow.XXXXXXXX")
           export DOCKER_CONFIG
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
