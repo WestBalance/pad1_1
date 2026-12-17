@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     jwt_minutes: int = Field(60, gt=0)
     internal_secret: str = ""
     http_timeout: float = 5
+    check_http_dependencies: bool = True
     log_level: str = "INFO"
     auth_url: str = "http://localhost:8001"
     user_url: str = "http://localhost:8002"
@@ -22,4 +23,4 @@ class Settings(BaseSettings):
     rabbit_host: str = "localhost"
     rabbit_port: int = 5672
     rabbitmq_default_user: str = "taskflow"
-    rabbitmq_default_pass: str = "taskflow"
+    rabbitmq_default_pass: str = ""

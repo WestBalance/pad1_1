@@ -1,0 +1,48 @@
+name: TaskFlow Minikube
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['lab_3/**', 'lab_2/common/**', 'lab_2/services/**', 'lab_2/gateway/**', 'lab_2/requirements.txt', '.github/workflows/lab3.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  minikube:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: lab_3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify Compose stack
+        run: |
+          python3 init.py
+          docker compose config -q
+          docker compose up --build --wait --wait-timeout 180
+          docker compose ps
+          python3 smoke.py
+          docker compose down
+      - name: Start Minikube
+        run: |
+          base=https://storage.googleapis.com/minikube/releases/v1.35.0
+          curl -fsSLo "$RUNNER_TEMP/minikube" "$base/minikube-linux-amd64"
+          checksum=$(curl -fsSL "$base/minikube-linux-amd64.sha256")
+          echo "$checksum  $RUNNER_TEMP/minikube" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/minikube"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/minikube" start -p taskflow --driver=docker --cpus=2 --memory=3900 --kubernetes-version=v1.32.0
+      - name: Deploy images and test scaling and recovery
+        run: |
+          python3 deploy.py
+          python3 demo.py --recover
+      - name: Show status on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          kubectl --context taskflow -n taskflow get pods,deployments,services,pvc
+          kubectl --context taskflow -n taskflow get events --sort-by=.metadata.creationTimestamp
