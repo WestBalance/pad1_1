@@ -116,3 +116,19 @@ minikube start -p taskflow
 В рабочем окружении прошли проверка Compose, docker compose build --check для семи Dockerfile, проверка синтаксиса workflow и проверка 26 ресурсов через kubectl kustomize и kubeconform для Kubernetes 1.32.0. Проверен импорт семи приложений с изолированными исходниками. Семь тестов и smoke.py прошли на работающем стенде лабораторной №2.
 
 Локально доступно около 700 МБ на диске Docker с драйвером vfs. Для Minikube выполнен только start --dry-run. Фактическую сборку новых образов, масштабирование и восстановление Pod проверяет отдельный workflow TaskFlow Minikube после отправки изменений на GitHub. Результат проверки смотрите в журнале задания minikube.
+
+## Установка на Windows и перенос в копию проекта
+
+Если Docker Desktop уже запускает лабораторную №2, оставьте его в режиме Linux containers. Включать встроенный Kubernetes в Docker Desktop не нужно. Minikube создаст отдельный кластер с профилем taskflow. В PowerShell можно установить недостающие программы через Windows Package Manager
+
+~~~powershell
+winget install -e --id Python.Python.3.12
+winget install -e --id Kubernetes.kubectl
+winget install -e --id Kubernetes.minikube
+~~~
+
+Откройте новый терминал. Выполните python --version, docker info, docker compose version, kubectl version --client и minikube version. Если команда python недоступна, используйте py -3.12. Установка Python-библиотек на Windows не нужна.
+
+При ручном переносе добавьте lab_3 и обновите lab_2/common/runtime.py, lab_2/common/settings.py и lab_2/tests/test_flow.py. Сохраните локальный lab_2/.env. Файл .github/workflows/lab3.yml нужен только для GitHub Actions. Для полностью локального запуска его можно не переносить. При push в копию репозитория другие активные workflow тоже могут сработать.
+
+Если PowerShell сообщает о недоступности Docker Engine, запустите Docker Desktop и дождитесь запуска движка. Если порт 8080 занят, перенаправьте другой локальный порт командой kubectl --context taskflow -n taskflow port-forward service/gateway 8090:8000 и откройте http://127.0.0.1:8090. Для demo.py оставьте свободным порт 18080.
