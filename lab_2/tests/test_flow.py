@@ -160,3 +160,15 @@ def test_duplicate_delivery(client):
         assert sorted(ids) == sorted([event["event_id"], marker["event_id"]])
     finally:
         connection.close()
+
+
+def test_browser_assets():
+    with httpx.Client(base_url="http://127.0.0.1:8000", trust_env=False) as client:
+        page = client.get("/")
+        assert page.status_code == 200
+        assert "text/html" in page.headers["content-type"]
+        for path, mime in (("/app.js", "javascript"), ("/style.css", "text/css")):
+            assert path in page.text
+            asset = client.get(path)
+            assert asset.status_code == 200 and asset.content
+            assert mime in asset.headers["content-type"]

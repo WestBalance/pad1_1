@@ -1,3 +1,5 @@
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 from fastapi.openapi.docs import get_swagger_ui_html
 import json
 from fastapi import Request, Response, HTTPException
@@ -77,3 +79,8 @@ def schema():
 @app.get("/docs", include_in_schema=False)
 def docs():
     return get_swagger_ui_html(openapi_url="/openapi.json", title="TaskFlow")
+
+
+# Serve the browser client after the API and documentation routes.
+
+app.mount("/", StaticFiles(directory=Path(__file__).with_name("web"), html=True), name="web")
